@@ -31,11 +31,18 @@ export const useAuthStore = defineStore('auth', () => {
       }
       
       const response = await api.post('/auth/login', payload)
-      
-      setToken(response.data.data.token)
-      setUser(response.data.data.user)
-      
-      return { success: true, data: response.data.data }
+      // Success path: 2xx
+      if (response.status === 200) {
+        setToken(response.data.data.token)
+        setUser(response.data.data.user)
+        return { success: true, data: response.data.data }
+      }
+
+      // Non-2xx but no exception thrown (defensive)
+      return {
+        success: false,
+        error: response.data?.message || 'Login failed'
+      }
     } catch (error) {
       return {
         success: false,
@@ -59,15 +66,20 @@ export const useAuthStore = defineStore('auth', () => {
       
       const response = await api.post('/auth/signup', payload)
       
-      setToken(response.data.data.token)
-      setUser(response.data.data.user)
-      
-      return { success: true, data: response.data.data }
-    } catch (error) {
+      // Success path: 2xx
+      if (response.status === 201) {
+        setToken(response.data.data.token)
+        setUser(response.data.data.user)
+        return { success: true, data: response.data.data }
+      }
+
+      // Non-2xx but no exception thrown (defensive)
       return {
         success: false,
-        error: error.response?.data?.message || 'Signup failed'
+        error: response.data?.message || 'Signup failed'
       }
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || 'Signup failed' }
     } finally {
       isLoading.value = false
     }
@@ -76,24 +88,27 @@ export const useAuthStore = defineStore('auth', () => {
   async function fetchCurrentUser() {
     try {
       const response = await api.get('/auth/me')
-      setUser(response.data.data.user)
-      return { success: true }
+      if (response.status === 200) {
+        setUser(response.data.data.user)
+        return { success: true, data: response.data }
+      }
+      return { success: false, error: response.data?.message || 'Failed to fetch user' }
     } catch (error) {
       logout()
-      return { success: false }
+      return { success: false, error: error.response?.data?.message || 'Failed to fetch user' }
     }
   }
 
   async function updateProfile(data) {
     try {
       const response = await api.put('/auth/profile', data)
-      setUser(response.data.data.user)
-      return { success: true, data: response.data }
-    } catch (error) {
-      return {
-        success: false,
-        error: error.response?.data?.message || 'Update failed'
+      if (response.status === 200) {
+        setUser(response.data.data.user)
+        return { success: true, data: response.data }
       }
+      return { success: false, error: response.data?.message || 'Update failed' }
+    } catch (error) {
+      return { success: false, error: error.response?.data?.message || 'Update failed' }
     }
   }
 
@@ -104,21 +119,13 @@ export const useAuthStore = defineStore('auth', () => {
         currentPassword,
         newPassword
       })
-      
-      // Check if response indicates success
-      if (response.status >= 200 && response.status < 300) {
+
+      if (response.status === 200) {
         return { success: true, data: response.data }
-      } else {
-        // Handle error response
-        const errorMessage = response.data?.message || response.data?.error || 'Failed to change password'
-        return { success: false, error: errorMessage }
       }
+      return { success: false, error: response.data?.message || 'Failed to change password' }
     } catch (error) {
-      // Handle network errors or other exceptions
-      return {
-        success: false,
-        error: error.message || 'Failed to change password'
-      }
+      return { success: false, error: error.response?.data?.message || error.message || 'Failed to change password' }
     } finally {
       isLoading.value = false
     }
@@ -131,23 +138,14 @@ export const useAuthStore = defineStore('auth', () => {
       formData.append('avatar', file)
       
       const response = await api.upload('/auth/avatar', formData)
-      
-      // Check if response indicates success
-      if (response.status >= 200 && response.status < 300) {
-        // Refresh user data to get the updated avatar
+
+      if (response.status === 200) {
         await fetchCurrentUser()
         return { success: true, data: response.data }
-      } else {
-        // Handle error response
-        const errorMessage = response.data?.message || response.data?.error || 'Failed to upload avatar'
-        return { success: false, error: errorMessage }
       }
+      return { success: false, error: response.data?.message || 'Failed to upload avatar' }
     } catch (error) {
-      // Handle network errors or other exceptions
-      return {
-        success: false,
-        error: error.message || 'Failed to upload avatar'
-      }
+      return { success: false, error: error.response?.data?.message || error.message || 'Failed to upload avatar' }
     } finally {
       isLoading.value = false
     }
@@ -168,24 +166,15 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       isLoading.value = true
       const response = await api.delete('/auth/account')
-      
-      // Check if response indicates success
-      if (response.status >= 200 && response.status < 300) {
-        // Clear local storage and state
+
+      if (response.status === 200) {
         setToken(null)
         setUser(null)
         return { success: true, data: response.data }
-      } else {
-        // Handle error response
-        const errorMessage = response.data?.message || response.data?.error || 'Failed to delete account'
-        return { success: false, error: errorMessage }
       }
+      return { success: false, error: response.data?.message || 'Failed to delete account' }
     } catch (error) {
-      // Handle network errors or other exceptions
-      return {
-        success: false,
-        error: error.message || 'Failed to delete account'
-      }
+      return { success: false, error: error.response?.data?.message || error.message || 'Failed to delete account' }
     } finally {
       isLoading.value = false
     }
@@ -195,9 +184,12 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       isLoading.value = true
       const response = await api.post('/auth/send-email-verification')
-      return { success: response.status >= 200 && response.status < 300, data: response.data, error: response.data?.message }
+      if (response.status === 200) {
+        return { success: true, data: response.data }
+      }
+      return { success: false, error: response.data?.message || 'Failed to send verification code' }
     } catch (error) {
-      return { success: false, error: error.message || 'Failed to send verification code' }
+      return { success: false, error: error.response?.data?.message || error.message || 'Failed to send verification code' }
     } finally {
       isLoading.value = false
     }
@@ -207,13 +199,13 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       isLoading.value = true
       const response = await api.post('/auth/verify-email',{ code })
-      if (response.status >= 200 && response.status < 300) {
+      if (response.status === 200) {
         await fetchCurrentUser()
         return { success: true, data: response.data }
       }
       return { success: false, error: response.data?.message || 'Verification failed' }
     } catch (error) {
-      return { success: false, error: error.message || 'Verification failed' }
+      return { success: false, error: error.response?.data?.message || error.message || 'Verification failed' }
     } finally {
       isLoading.value = false
     }

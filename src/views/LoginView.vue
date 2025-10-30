@@ -40,7 +40,7 @@
           <p class="text-sm sm:text-base text-gray-600 animate-fade-in-up-delay">Welcome back! Please login to continue.</p>
         </div>
 
-        <form @submit.prevent="handleLogin" class="space-y-4 sm:space-y-6">
+        <form @submit.prevent="handleLogin" novalidate autocomplete="off" class="space-y-4 sm:space-y-6">
           <!-- Error message with animation -->
           <transition
             enter-active-class="transition ease-out duration-300"
@@ -155,22 +155,59 @@ const form = ref({
 const error = ref('')
 const isLoading = ref(false)
 
-async function handleLogin() {
+async function handleLogin(event) {
+  // Reset error state
   error.value = ''
-  isLoading.value = true
 
-  const result = await authStore.login(
-    form.value.emailOrPhone,
-    form.value.password
-  )
+  try {
+    // Client-side validation
+    const emailOrPhone = (form.value.emailOrPhone || '').trim()
+    const password = (form.value.password || '')
 
-  if (result.success) {
-    router.push('/dashboard')
-  } else {
-    error.value = result.error
+    if (!emailOrPhone) {
+      error.value = 'Email or phone is required'
+      return
+    }
+
+    // Simple type detection similar to server-side
+    const isEmail = emailOrPhone.includes('@')
+    const isPhone = /^[\d\s\+\-\(\)]+$/.test(emailOrPhone)
+    if (!isEmail && !isPhone) {
+      error.value = 'Please enter a valid email address or phone number'
+      return
+    }
+
+    if (!password) {
+      error.value = 'Password is required'
+      return
+    }
+
+    if (password.length < 6) {
+      error.value = 'Password must be at least 6 characters long'
+      return
+    }
+
+    // Set loading state
+    isLoading.value = true
+
+    // Attempt login
+    const result = await authStore.login(emailOrPhone, password)
+
+    if (result.success) {
+      // Navigate to dashboard on success
+      await router.push('/dashboard')
+    } else {
+      // Show error message on failure
+      error.value = result.error || 'Login failed. Please try again.'
+    }
+  } catch (err) {
+    // Catch any unexpected errors
+    console.error('Login error:', err)
+    error.value = 'An unexpected error occurred. Please try again.'
+  } finally {
+    // Always reset loading state
+    isLoading.value = false
   }
-
-  isLoading.value = false
 }
 </script>
 

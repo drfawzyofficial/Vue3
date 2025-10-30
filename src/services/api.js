@@ -26,7 +26,7 @@ function getAuthToken() {
 // Helper function to handle response
 async function handleResponse(response) {
   // Handle 401 unauthorized
-  if (response.status === 401) {
+  if (response.status === 401 || response.status === 500) {
     localStorage.removeItem('token')
     window.location.href = '/login'
     return Promise.reject(new Error('Unauthorized'))
